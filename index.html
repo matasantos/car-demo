@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Car list</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><a href="index.html">View</a><a href="edit.html">Edit</a></nav>
+<h1>Car list</h1>
+<p id="status">Loading…</p>
+<table>
+  <thead><tr><th>Make</th><th>Model</th><th>Colour</th><th>Price</th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<div class="actions"><button id="refresh">Refresh</button></div>
+<script src="common.js"></script>
+<script>
+const euro = new Intl.NumberFormat("pt-PT", { style: "currency", currency: "EUR" });
+
+async function show() {
+  setStatus("Loading…");
+  try {
+    const { data, source } = await loadDb();
+    const body = document.getElementById("rows");
+    body.replaceChildren();
+    for (const car of data.cars) {
+      const row = body.insertRow();
+      cell(row, car.make);
+      cell(row, car.model);
+      const dot = document.createElement("span");
+      dot.className = "swatch";
+      dot.style.background = car.colour;
+      cell(row, dot).append(car.colour);
+      cell(row, euro.format(car.price));
+    }
+    setStatus(`Data read from the ${source} at ${new Date().toLocaleTimeString()}`);
+  } catch (err) {
+    setStatus(err.message, true);
+  }
+}
+document.getElementById("refresh").onclick = show;
+show();
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+*{box-sizing:border-box}
+body{font-family:system-ui,sans-serif;max-width:760px;margin:0 auto;padding:24px 16px;color:#1c2430;background:#f6f7f9}
+nav a{margin-right:16px;color:#1857b6}
+table{width:100%;border-collapse:collapse;background:#fff}
+th,td{text-align:left;padding:10px;border-bottom:1px solid #e2e5ea}
+input,select,button{font:inherit;padding:6px 8px}
+td input,td select{width:100%;min-width:70px}
+.swatch{display:inline-block;width:12px;height:12px;border-radius:50%;border:1px solid #999;margin-right:6px}
+#status{min-height:1.4em}
+.error{color:#b00020}
+.actions{margin:16px 0;display:flex;gap:8px;flex-wrap:wrap}
+fieldset{border:1px solid #d5d9e0;margin:16px 0;background:#fff}
+#token{width:100%}
