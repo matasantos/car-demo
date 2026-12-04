@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edit cars (sign-in test)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><a href="index.html">View</a><a href="edit.html">Edit</a></nav>
+<h1>Edit cars (sign-in test)</h1>
+<p><button type="button" id="login">Sign in with GitHub</button>
+<span id="signed" hidden>Signed in. <button type="button" id="logout">Sign out</button></span></p>
+<p id="status">Loading…</p>
+<form id="form">
+  <table>
+    <thead><tr><th>Make</th><th>Model</th><th>Colour</th><th>Price (EUR)</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div class="actions">
+    <button type="submit" id="save" disabled>Save changes</button>
+    <button type="button" id="reload">Discard and reload</button>
+  </div>
+</form>
+<script src="common.js"></script>
+<script src="signin-config.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+let db, sha;
+
+const SESSION = "car-demo-session";
+const VERIFIER = "car-demo-verifier";
+const STATE = "car-demo-state";
+const redirectUri = location.origin + location.pathname;
+
+function token() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SESSION));
+    if (saved && (!saved.expires || saved.expires > Date.now())) return saved.token;
+    localStorage.removeItem(SESSION);
+  } catch {}
+  return "";
+}
+
+function signOut() {
+  localStorage.removeItem(SESSION);
+  showAccess();
+}
+
+function showAccess() {
+  const signed = Boolean(token());
+  $("login").hidden = signed;
+  $("signed").hidden = !signed;
+  $("save").disabled = !(signed && sha);
+}
+
+const base64url = (bytes) =>
+  btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const random = () => base64url(crypto.getRandomValues(new Uint8Array(32)));
+
+// GitHub App user sign-in with PKCE:
+// https://docs.github.com/en/apps/creating-github-apps/authenticating-with-a-github-app/generating-a-user-access-token-for-a-github-app
+async function signIn() {
+  const verifier = random();
+  const state = random();
+  sessionStorage.setItem(VERIFIER, verifier);
+  sessionStorage.setItem(STATE, state);
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+  location.assign("https://github.com/login/oauth/authorize?" + new URLSearchParams({
+    client_id: SIGNIN.clientId,
+    redirect_uri: redirectUri,
+    state,
+    code_challenge: base64url(new Uint8Array(digest)),
+    code_challenge_method: "S256",
+  }));
+}
+
+async function finishSignIn() {
+  const params = new URLSearchParams(location.search);
+  const code = params.get("code");
+  const failure = params.get("error");
+  if (!code && !failure) return;
+  history.replaceState(null, "", redirectUri);
+  const state = sessionStorage.getItem(STATE);
+  const verifier = sessionStorage.getItem(VERIFIER);
+  sessionStorage.removeItem(STATE);
+  sessionStorage.removeItem(VERIFIER);
+  if (failure) throw new Error(`Sign-in was not completed (${failure}).`);
+  if (!state || params.get("state") !== state) throw new Error("Sign-in check failed. Please sign in again.");
+  const res = await fetch(SIGNIN.authUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code, code_verifier: verifier, redirect_uri: redirectUri }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.access_token) throw new Error(`Sign-in failed (${data.error || res.status}).`);
+  localStorage.setItem(SESSION, JSON.stringify({
+    token: data.access_token,
+    expires: data.expires_in ? Date.now() + data.expires_in * 1000 : 0,
+  }));
+}
+
+async function load() {
+  setStatus("Loading…");
+  sha = null;
+  showAccess();
+  try {
+    const result = await loadDb(token());
+    db = result.data;
+    sha = result.sha;
+    render();
+    showAccess();
+    if (!sha) return setStatus("Read-only: the GitHub repository could not be reached or is not configured.", true);
+    setStatus(token() ? "Ready to edit." : "Sign in with GitHub to save changes.");
+  } catch (err) {
+    if (err.status === 401) {
+      signOut();
+      await load();
+      return setStatus("Your sign-in has ended. Please sign in again.", true);
+    }
+    setStatus(explain(err), true);
+  }
+}
+
+function render() {
+  const body = $("rows");
+  body.replaceChildren();
+  for (const car of db.cars) {
+    const row = body.insertRow();
+    cell(row, car.make);
+    cell(row, car.model);
+
+    const colour = document.createElement("select");
+    for (const name of db.colours) colour.add(new Option(name, name));
+    colour.value = car.colour;
+    colour.ariaLabel = `Colour of ${car.make} ${car.model}`;
+    colour.onchange = () => { car.colour = colour.value; };
+    cell(row, colour);
+
+    const price = document.createElement("input");
+    price.type = "number";
+    price.min = "0";
+    price.step = "1";
+    price.required = true;
+    price.value = car.price;
+    price.ariaLabel = `Price of ${car.make} ${car.model}`;
+    price.oninput = () => { car.price = Number(price.value); };
+    cell(row, price);
+  }
+}
+
+function explain(err) {
+  if (err.status === 403) return `Access refused (403): ${err.message}. You need write access to the repository.`;
+  if (err.status === 404) return "Not found (404). Check that the app is installed on this repository and that you have write access.";
+  if (err.status === 409) return "The data changed since you loaded it (409). Use 'Discard and reload', then edit again.";
+  return err.message;
+}
+
+$("form").onsubmit = async (event) => {
+  event.preventDefault();
+  if (!token()) {
+    showAccess();
+    return setStatus("Your sign-in has ended. Please sign in again.", true);
+  }
+  $("save").disabled = true;
+  setStatus("Saving…");
+  try {
+    const result = await github("PUT", token(), {
+      message: "Update car data from sign-in test page",
+      content: encode(JSON.stringify(db, null, 2) + "\n"),
+      sha,
+      branch: CONFIG.branch,
+    });
+    sha = result.content.sha;
+    showAccess();
+    setStatus("Saved. Open or refresh the View page to see it.");
+  } catch (err) {
+    if (err.status === 401) {
+      signOut();
+      return setStatus("Your sign-in has ended. Please sign in again.", true);
+    }
+    showAccess();
+    setStatus(explain(err), true);
+  }
+};
+
+$("login").onclick = signIn;
+$("logout").onclick = () => { signOut(); setStatus("Signed out."); };
+$("reload").onclick = load;
+
+(async () => {
+  if (!SIGNIN.clientId || !SIGNIN.authUrl) {
+    await load();
+    $("login").disabled = true;
+    return setStatus("Sign-in is not set up yet: fill in signin-config.js.", true);
+  }
+  let problem;
+  try { await finishSignIn(); } catch (err) { problem = err.message; }
+  await load();
+  if (problem) setStatus(problem, true);
+})();
+</script>
+</body>
+</html>
