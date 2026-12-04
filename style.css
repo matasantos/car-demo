@@ -9,3 +9,5 @@ td input,td select{width:100%;min-width:70px}
 #status{min-height:1.4em}
 .error{color:#b00020}
 .actions{margin:16px 0;display:flex;gap:8px;flex-wrap:wrap}
+fieldset{border:1px solid #d5d9e0;margin:16px 0;background:#fff}
+#token{width:100%}

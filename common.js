@@ -11,36 +11,50 @@ function repoInfo() {
   return owner && repo ? { owner, repo } : null;
 }
 
-// Read the data with the GitHub REST API "repository contents" endpoint:
+// GitHub REST API "repository contents" endpoint:
 // https://docs.github.com/en/rest/repos/contents
-async function github() {
+async function github(method, token, body) {
   const { owner, repo } = repoInfo();
-  const url = `https://api.github.com/repos/${owner}/${repo}/contents/${CONFIG.path}?ref=${encodeURIComponent(CONFIG.branch)}`;
+  let url = `https://api.github.com/repos/${owner}/${repo}/contents/${CONFIG.path}`;
+  if (method === "GET") url += `?ref=${encodeURIComponent(CONFIG.branch)}`;
+  const headers = {
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2026-03-10",
+  };
+  if (token) headers.Authorization = `Bearer ${token}`;
   const res = await fetch(url, {
-    cache: "no-store",
-    headers: { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2026-03-10" },
+    method, headers, cache: "no-store",
+    body: body ? JSON.stringify(body) : undefined,
   });
-  if (!res.ok) throw new Error(`GitHub API ${res.status}`);
-  return res.json();
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(json.message || res.statusText);
+    err.status = res.status;
+    throw err;
+  }
+  return json;
 }
 
-// base64 -> UTF-8 text (keeps accented characters intact)
+// base64 <-> UTF-8 text (keeps accented characters intact)
 const decode = (b64) =>
   new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\n/g, "")), (c) => c.charCodeAt(0)));
+const encode = (text) =>
+  btoa(String.fromCharCode(...new TextEncoder().encode(text)));
 
-// Returns { data, source }.
-async function loadDb() {
+// Returns { data, sha, source }. sha is null when read from the local/published file.
+async function loadDb(token) {
   if (repoInfo()) {
     try {
-      const file = await github();
-      return { data: JSON.parse(decode(file.content)), source: "GitHub repository" };
+      const file = await github("GET", token);
+      return { data: JSON.parse(decode(file.content)), sha: file.sha, source: "GitHub repository" };
     } catch (err) {
+      if (token) throw err;
       console.warn("GitHub API read failed:", err.message);
     }
   }
   const res = await fetch(CONFIG.path, { cache: "no-store" });
   if (!res.ok) throw new Error(`Could not read ${CONFIG.path} (${res.status})`);
-  return { data: await res.json(), source: "published copy (may be behind)" };
+  return { data: await res.json(), sha: null, source: "published copy (may be behind)" };
 }
 
 function setStatus(text, isError) {
