@@ -9,7 +9,12 @@
 <body>
 <nav><a href="index.html">View</a><a href="edit.html">Edit</a></nav>
 <h1>Edit cars</h1>
-<p>Change a colour or price, then click <b>Save changes</b>. GitHub opens with the request already filled in: sign in if asked and click <b>Submit new issue</b> (the button may be labelled <b>Create</b>). Only approved editors' changes are applied.</p>
+<fieldset>
+  <legend>GitHub access</legend>
+  <label for="token">Fine-grained token (this repository only, Contents: read and write)</label>
+  <input id="token" type="password" autocomplete="off" spellcheck="false">
+  <p>The token stays in this tab's memory and is sent only to api.github.com. It is never saved to the repository.</p>
+</fieldset>
 <p id="status">Loading…</p>
 <form id="form">
   <table>
@@ -21,25 +26,23 @@
     <button type="button" id="reload">Discard and reload</button>
   </div>
 </form>
-<p id="next" hidden><a id="link" target="_blank" rel="noopener">Open the request on GitHub</a></p>
 <script src="common.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
-let db, original;
+let db, sha;
 
 async function load() {
   setStatus("Loading…");
   $("save").disabled = true;
-  $("next").hidden = true;
   try {
-    const result = await loadDb();
+    const result = await loadDb($("token").value.trim());
     db = result.data;
-    original = new Map(db.cars.map((car) => [car.id, { colour: car.colour, price: car.price }]));
+    sha = result.sha;
     render();
-    $("save").disabled = !repoInfo();
-    setStatus(`Data read from the ${result.source}.`);
+    $("save").disabled = !sha;
+    setStatus(sha ? "Ready to edit." : "Read-only: the GitHub repository could not be reached or is not configured.", !sha);
   } catch (err) {
-    setStatus(err.message, true);
+    setStatus(explain(err), true);
   }
 }
 
@@ -70,23 +73,33 @@ function render() {
   }
 }
 
-$("form").onsubmit = (event) => {
+function explain(err) {
+  if (err.status === 401) return "GitHub rejected the token (401). Check that it is correct and not expired.";
+  if (err.status === 403) return `Access refused (403): ${err.message}`;
+  if (err.status === 404) return "Not found (404). Check the repository, branch and token access.";
+  if (err.status === 409) return "The data changed since you loaded it (409). Use 'Discard and reload', then edit again.";
+  return err.message;
+}
+
+$("form").onsubmit = async (event) => {
   event.preventDefault();
-  const changes = db.cars
-    .filter((car) => car.colour !== original.get(car.id).colour || car.price !== original.get(car.id).price)
-    .map((car) => ({ id: car.id, colour: car.colour, price: car.price, was: original.get(car.id) }));
-  if (!changes.length) return setStatus("Nothing has changed.", true);
-
-  const { owner, repo } = repoInfo();
-  const names = changes.map((c) => db.cars.find((car) => car.id === c.id)).map((car) => `${car.make} ${car.model}`);
-  const body = `Please apply this change. Do not edit the block below.\n\n\`\`\`json\n${JSON.stringify({ changes })}\n\`\`\`\n`;
-  const query = new URLSearchParams({ title: `Car update: ${names.join(", ")}`, body });
-  const url = `https://github.com/${owner}/${repo}/issues/new?${query}`;
-
-  $("link").href = url;
-  $("next").hidden = false;
-  window.open(url, "_blank", "noopener");
-  setStatus("Submit the request on GitHub. Then wait for it to be closed and click 'Discard and reload'.");
+  const token = $("token").value.trim();
+  if (!token) return setStatus("Enter your GitHub token to save.", true);
+  $("save").disabled = true;
+  setStatus("Saving…");
+  try {
+    const result = await github("PUT", token, {
+      message: "Update car data from edit page",
+      content: encode(JSON.stringify(db, null, 2) + "\n"),
+      sha,
+      branch: CONFIG.branch,
+    });
+    sha = result.content.sha;
+    setStatus("Saved. Open or refresh the View page to see it.");
+  } catch (err) {
+    setStatus(explain(err), true);
+  }
+  $("save").disabled = false;
 };
 $("reload").onclick = load;
 load();
