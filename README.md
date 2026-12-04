@@ -5,11 +5,10 @@ Two static pages sharing one JSON "database" in a GitHub repository.
 | File | Purpose |
 |---|---|
 | `index.html` | Shows the data |
-| `edit.html` | Changes colour and price, requests a change |
+| `edit.html` | Changes colour and price, saves as a commit |
 | `cars.json` | The data (fictitious cars and prices) |
-| `common.js` | Repository settings and data loading |
+| `common.js` | Repository settings and GitHub API calls |
 | `style.css` | Styling |
-| `.github/` | Workflow, script and list of editors that apply changes |
 
 ## Publish
 
@@ -19,25 +18,17 @@ Two static pages sharing one JSON "database" in a GitHub repository.
 
 With a custom domain, set `owner` and `repo` in `common.js`.
 
-## How saving works
+## Token for saving
 
-1. The edit page opens a pre-filled GitHub issue describing the change.
-2. The editor signs in to GitHub (the browser keeps that session) and submits it.
-3. The `Apply car change` workflow checks the author, validates the values, commits `cars.json`, replies and closes the issue.
-
-No tokens or passwords are handled by the pages.
-
-## Who can edit
-
-Add GitHub usernames to `.github/editors.json`. Editors need a GitHub account but **no** access to the repository.
+GitHub **Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token**:
+set an expiration, **Only select repositories** (this one), repository permission **Contents: Read and write**.
+Paste it into the edit page when saving. Never commit it. Revoke it after the demo.
 
 ## Limits
 
-- Demo only. The data and the change requests are public.
-- Anyone can open a request; only those from listed editors are applied.
-- Saving is not instant: the workflow has to run.
+- Demo only: no user accounts. Anyone can read the data; saving needs a token with write access.
 - Unauthenticated API reads are limited to 60 per hour per IP address. Beyond that the pages show the published copy, which may be behind.
-- Each change has an issue and a commit, so there is a history and a way to roll back.
+- Each save is a commit, so the history of `cars.json` is the audit trail and rollback.
 
 ## Official documentation used
 
@@ -45,6 +36,3 @@ Add GitHub usernames to `.github/editors.json`. Editors need a GitHub account bu
 - https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
 - https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens
 - https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site
-- https://docs.github.com/en/issues/tracking-your-work-with-issues/using-issues/creating-an-issue
-- https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow
-- https://docs.github.com/en/rest/pages/pages
