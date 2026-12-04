@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edit cars (local)</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<h1>Edit cars</h1>
+<p id="status">Loading…</p>
+<form id="form">
+  <table>
+    <thead><tr><th>Make</th><th>Model</th><th>Colour</th><th>Price (EUR)</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div class="actions">
+    <button type="submit" id="save" disabled>Save changes</button>
+    <button type="button" id="reload">Discard and reload</button>
+  </div>
+</form>
+<script>
+const $ = (id) => document.getElementById(id);
+let db, sha;
+
+// The key arrives after "#" and is only valid while the editor window is running.
+const fromLink = new URLSearchParams(location.hash.slice(1)).get("k");
+if (fromLink) {
+  sessionStorage.setItem("car-demo-local-key", fromLink);
+  history.replaceState(null, "", location.pathname);
+}
+const key = sessionStorage.getItem("car-demo-local-key") || "";
+
+const decode = (b64) =>
+  new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\n/g, "")), (c) => c.charCodeAt(0)));
+const encode = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
+
+function setStatus(text, isError) {
+  $("status").textContent = text;
+  $("status").className = isError ? "error" : "";
+}
+
+function cell(row, content) {
+  const td = row.insertCell();
+  td.append(content);
+  return td;
+}
+
+async function api(method, body) {
+  let res;
+  try {
+    res = await fetch("api/cars", {
+      method,
+      headers: { "X-Edit-Key": key, "Content-Type": "application/json" },
+      body: body && JSON.stringify(body),
+    });
+  } catch {
+    throw new Error("The editor is not running. Start local\\edit.cmd again.");
+  }
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(json.message || res.statusText);
+    err.status = res.status;
+    throw err;
+  }
+  return json;
+}
+
+function explain(err) {
+  if (err.status === 401) return "GitHub rejected the saved Git sign-in (401). Run git push once to sign in again, then restart the editor.";
+  if (err.status === 403) return `Access refused (403): ${err.message}`;
+  if (err.status === 404) return "Not found (404). Check that your Git account can access this repository.";
+  if (err.status === 409) return "The data changed since you loaded it (409). Use 'Discard and reload', then edit again.";
+  return err.message;
+}
+
+async function load() {
+  setStatus("Loading…");
+  $("save").disabled = true;
+  try {
+    const file = await api("GET");
+    db = JSON.parse(decode(file.content));
+    sha = file.sha;
+    render();
+    $("save").disabled = false;
+    setStatus("Ready to edit.");
+  } catch (err) {
+    setStatus(explain(err), true);
+  }
+}
+
+function render() {
+  const body = $("rows");
+  body.replaceChildren();
+  for (const car of db.cars) {
+    const row = body.insertRow();
+    cell(row, car.make);
+    cell(row, car.model);
+
+    const colour = document.createElement("select");
+    for (const name of db.colours) colour.add(new Option(name, name));
+    colour.value = car.colour;
+    colour.ariaLabel = `Colour of ${car.make} ${car.model}`;
+    colour.onchange = () => { car.colour = colour.value; };
+    cell(row, colour);
+
+    const price = document.createElement("input");
+    price.type = "number";
+    price.min = "0";
+    price.step = "1";
+    price.required = true;
+    price.value = car.price;
+    price.ariaLabel = `Price of ${car.make} ${car.model}`;
+    price.oninput = () => { car.price = Number(price.value); };
+    cell(row, price);
+  }
+}
+
+$("form").onsubmit = async (event) => {
+  event.preventDefault();
+  $("save").disabled = true;
+  setStatus("Saving…");
+  try {
+    const result = await api("PUT", { sha, content: encode(JSON.stringify(db, null, 2) + "\n") });
+    sha = result.sha;
+    setStatus("Saved. The View page updates after GitHub Pages republishes.");
+  } catch (err) {
+    setStatus(explain(err), true);
+  }
+  $("save").disabled = false;
+};
+$("reload").onclick = load;
+load();
+</script>
+</body>
+</html>
