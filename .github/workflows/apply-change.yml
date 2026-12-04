@@ -1,0 +1,44 @@
+name: Apply car change
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  issues: write
+  pages: write
+
+jobs:
+  apply:
+    if: startsWith(github.event.issue.title, 'Car update')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      ISSUE: ${{ github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Check editor and apply change
+        id: apply
+        run: python3 .github/scripts/apply_change.py
+
+      - name: Republish the site
+        if: steps.apply.outputs.result == 'applied'
+        continue-on-error: true
+        run: gh api --method POST "repos/$GH_REPO/pages/builds"
+
+      - name: Reply and close
+        env:
+          RESULT: ${{ steps.apply.outputs.result }}
+        run: |
+          gh issue comment "$ISSUE" --body-file result.md
+          if [ "$RESULT" = "applied" ]; then reason="completed"; else reason="not planned"; fi
+          gh issue close "$ISSUE" --reason "$reason"
+
+      - name: Report an unexpected error
+        if: failure()
+        run: gh issue comment "$ISSUE" --body "Something went wrong. Check the Actions tab for the log."
