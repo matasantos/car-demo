@@ -22,7 +22,7 @@ With a custom domain, set `owner` and `repo` in `common.js`.
 
 GitHub **Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token**:
 set an expiration, **Only select repositories** (this one), repository permission **Contents: Read and write**.
-Paste it into the edit page when saving. Never commit it. Revoke it after the demo.
+Paste it into the edit page the first time you save. With *Remember on this device* ticked it is stored in that browser (use **Forget token** to remove it). Never commit it. Revoke it after the demo.
 
 ## Limits
 
