@@ -9,14 +9,7 @@
 <body>
 <nav><a href="index.html">View</a><a href="edit.html">Edit</a></nav>
 <h1>Edit cars</h1>
-<fieldset id="signin">
-  <legend>GitHub access (only needed once on this device)</legend>
-  <label for="token">Fine-grained token (this repository only, Contents: read and write)</label>
-  <input id="token" type="password" autocomplete="off" spellcheck="false">
-  <label><input id="remember" type="checkbox" checked> Remember on this device</label>
-  <p>The token is sent only to api.github.com. If remembered, it is stored in this browser: do not use this on a shared computer.</p>
-</fieldset>
-<p id="saved" hidden>Token remembered on this device. <button type="button" id="forget">Forget token</button></p>
+<p id="saved" hidden>Edit access is saved in this browser. <button type="button" id="forget">Forget it</button></p>
 <p id="status">Loading…</p>
 <form id="form">
   <table>
@@ -39,17 +32,29 @@ const store = {
   set(value) { try { localStorage.setItem(KEY, value); } catch {} },
   clear() { try { localStorage.removeItem(KEY); } catch {} },
 };
-const currentToken = () => store.get() || $("token").value.trim();
+let linkToken = ""; // used if the browser does not allow storage
+const currentToken = () => linkToken || store.get();
+
+// Edit link: edit.html#token=github_pat_...
+// The part after "#" is not sent to the web server. It is removed from the address bar at once.
+function takeLinkToken() {
+  const value = new URLSearchParams(location.hash.slice(1)).get("token");
+  if (value === null) return "";
+  history.replaceState(null, "", location.pathname + location.search);
+  if (!value.startsWith("github_pat_")) return "This link was ignored: only a fine-grained token (github_pat_) is accepted.";
+  linkToken = value;
+  store.set(value);
+  return "";
+}
 
 function showAccess() {
-  const remembered = Boolean(store.get());
-  $("signin").hidden = remembered;
-  $("saved").hidden = !remembered;
+  $("saved").hidden = !currentToken();
 }
 
 function forget() {
+  linkToken = "";
   store.clear();
-  $("token").value = "";
+  $("save").disabled = true;
   showAccess();
 }
 
@@ -61,13 +66,14 @@ async function load() {
     db = result.data;
     sha = result.sha;
     render();
-    $("save").disabled = !sha;
+    $("save").disabled = !(sha && currentToken());
+    if (sha && !currentToken()) return setStatus("View only. Open your edit link to make changes.");
     setStatus(sha ? "Ready to edit." : "Read-only: the GitHub repository could not be reached or is not configured.", !sha);
   } catch (err) {
-    if (err.status === 401 && store.get()) {
+    if (err.status === 401 && currentToken()) {
       forget();
       await load();
-      return setStatus("The remembered token no longer works. Paste a new one.", true);
+      return setStatus("The token in your edit link no longer works. Use a new link.", true);
     }
     setStatus(explain(err), true);
   }
@@ -111,7 +117,7 @@ function explain(err) {
 $("form").onsubmit = async (event) => {
   event.preventDefault();
   const token = currentToken();
-  if (!token) return setStatus("Enter your GitHub token to save.", true);
+  if (!token) return setStatus("Open your edit link to save.", true);
   $("save").disabled = true;
   setStatus("Saving…");
   try {
@@ -122,9 +128,6 @@ $("form").onsubmit = async (event) => {
       branch: CONFIG.branch,
     });
     sha = result.content.sha;
-    if ($("remember").checked) store.set(token);
-    $("token").value = store.get() ? "" : token;
-    showAccess();
     setStatus("Saved. Open or refresh the View page to see it.");
   } catch (err) {
     if (err.status === 401) forget();
@@ -133,9 +136,16 @@ $("form").onsubmit = async (event) => {
   $("save").disabled = false;
 };
 $("reload").onclick = load;
-$("forget").onclick = forget;
-showAccess();
-load();
+$("forget").onclick = () => { forget(); setStatus("View only. Open your edit link to make changes."); };
+
+async function start() {
+  const problem = takeLinkToken();
+  showAccess();
+  await load();
+  if (problem) setStatus(problem, true);
+}
+window.onhashchange = start;
+start();
 </script>
 </body>
 </html>

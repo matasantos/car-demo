@@ -22,7 +22,13 @@ With a custom domain, set `owner` and `repo` in `common.js`.
 
 GitHub **Settings > Developer settings > Personal access tokens > Fine-grained tokens > Generate new token**:
 set an expiration, **Only select repositories** (this one), repository permission **Contents: Read and write**.
-Paste it into the edit page the first time you save. With *Remember on this device* ticked it is stored in that browser (use **Forget token** to remove it). Never commit it. Revoke it after the demo.
+Use it as an **edit link**: add the token to the end of this address.
+
+    https://matasantos.github.io/car-demo/edit.html#token=PASTE_TOKEN_HERE
+
+Opening the link once saves the token in that browser (use **Forget it** to remove it).
+Anyone who has the link can change any file in this repository until the token expires or is deleted.
+Send it only to people you trust, never commit or publish it, and delete the token after the demo.
 
 ## Limits
 
