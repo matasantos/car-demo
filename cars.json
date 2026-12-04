@@ -1,0 +1,55 @@
+{
+  "colours": [
+    "White",
+    "Black",
+    "Grey",
+    "Blue",
+    "Red",
+    "Green",
+    "Yellow"
+  ],
+  "cars": [
+    {
+      "id": 1,
+      "make": "Aurora",
+      "model": "City 1",
+      "colour": "White",
+      "price": 14500
+    },
+    {
+      "id": 2,
+      "make": "Aurora",
+      "model": "Tour 3",
+      "colour": "Blue",
+      "price": 23900
+    },
+    {
+      "id": 3,
+      "make": "Borealis",
+      "model": "Sprint",
+      "colour": "Red",
+      "price": 31200
+    },
+    {
+      "id": 4,
+      "make": "Borealis",
+      "model": "Cargo",
+      "colour": "Grey",
+      "price": 27800
+    },
+    {
+      "id": 5,
+      "make": "Meridian",
+      "model": "E-One",
+      "colour": "Green",
+      "price": 35400
+    },
+    {
+      "id": 6,
+      "make": "Meridian",
+      "model": "GT",
+      "colour": "Black",
+      "price": 48900
+    }
+  ]
+}
