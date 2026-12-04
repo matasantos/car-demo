@@ -9,12 +9,14 @@
 <body>
 <nav><a href="index.html">View</a><a href="edit.html">Edit</a></nav>
 <h1>Edit cars</h1>
-<fieldset>
-  <legend>GitHub access</legend>
+<fieldset id="signin">
+  <legend>GitHub access (only needed once on this device)</legend>
   <label for="token">Fine-grained token (this repository only, Contents: read and write)</label>
   <input id="token" type="password" autocomplete="off" spellcheck="false">
-  <p>The token stays in this tab's memory and is sent only to api.github.com. It is never saved to the repository.</p>
+  <label><input id="remember" type="checkbox" checked> Remember on this device</label>
+  <p>The token is sent only to api.github.com. If remembered, it is stored in this browser: do not use this on a shared computer.</p>
 </fieldset>
+<p id="saved" hidden>Token remembered on this device. <button type="button" id="forget">Forget token</button></p>
 <p id="status">Loading…</p>
 <form id="form">
   <table>
@@ -31,17 +33,42 @@
 const $ = (id) => document.getElementById(id);
 let db, sha;
 
+const KEY = "car-demo-token";
+const store = {
+  get() { try { return localStorage.getItem(KEY) || ""; } catch { return ""; } },
+  set(value) { try { localStorage.setItem(KEY, value); } catch {} },
+  clear() { try { localStorage.removeItem(KEY); } catch {} },
+};
+const currentToken = () => store.get() || $("token").value.trim();
+
+function showAccess() {
+  const remembered = Boolean(store.get());
+  $("signin").hidden = remembered;
+  $("saved").hidden = !remembered;
+}
+
+function forget() {
+  store.clear();
+  $("token").value = "";
+  showAccess();
+}
+
 async function load() {
   setStatus("Loading…");
   $("save").disabled = true;
   try {
-    const result = await loadDb($("token").value.trim());
+    const result = await loadDb(currentToken());
     db = result.data;
     sha = result.sha;
     render();
     $("save").disabled = !sha;
     setStatus(sha ? "Ready to edit." : "Read-only: the GitHub repository could not be reached or is not configured.", !sha);
   } catch (err) {
+    if (err.status === 401 && store.get()) {
+      forget();
+      await load();
+      return setStatus("The remembered token no longer works. Paste a new one.", true);
+    }
     setStatus(explain(err), true);
   }
 }
@@ -83,7 +110,7 @@ function explain(err) {
 
 $("form").onsubmit = async (event) => {
   event.preventDefault();
-  const token = $("token").value.trim();
+  const token = currentToken();
   if (!token) return setStatus("Enter your GitHub token to save.", true);
   $("save").disabled = true;
   setStatus("Saving…");
@@ -95,13 +122,19 @@ $("form").onsubmit = async (event) => {
       branch: CONFIG.branch,
     });
     sha = result.content.sha;
+    if ($("remember").checked) store.set(token);
+    $("token").value = store.get() ? "" : token;
+    showAccess();
     setStatus("Saved. Open or refresh the View page to see it.");
   } catch (err) {
+    if (err.status === 401) forget();
     setStatus(explain(err), true);
   }
   $("save").disabled = false;
 };
 $("reload").onclick = load;
+$("forget").onclick = forget;
+showAccess();
 load();
 </script>
 </body>
