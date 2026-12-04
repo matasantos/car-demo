@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Edit cars</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<nav><a href="index.html">View</a><a href="edit.html">Edit</a></nav>
+<h1>Edit cars</h1>
+<fieldset>
+  <legend>GitHub access</legend>
+  <label for="token">Fine-grained token (this repository only, Contents: read and write)</label>
+  <input id="token" type="password" autocomplete="off" spellcheck="false">
+  <p>The token stays in this tab's memory and is sent only to api.github.com. It is never saved to the repository.</p>
+</fieldset>
+<p id="status">Loading…</p>
+<form id="form">
+  <table>
+    <thead><tr><th>Make</th><th>Model</th><th>Colour</th><th>Price (EUR)</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div class="actions">
+    <button type="submit" id="save" disabled>Save changes</button>
+    <button type="button" id="reload">Discard and reload</button>
+  </div>
+</form>
+<script src="common.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+let db, sha;
+
+async function load() {
+  setStatus("Loading…");
+  $("save").disabled = true;
+  try {
+    const result = await loadDb($("token").value.trim());
+    db = result.data;
+    sha = result.sha;
+    render();
+    $("save").disabled = !sha;
+    setStatus(sha ? "Ready to edit." : "Read-only: the GitHub repository could not be reached or is not configured.", !sha);
+  } catch (err) {
+    setStatus(explain(err), true);
+  }
+}
+
+function render() {
+  const body = $("rows");
+  body.replaceChildren();
+  for (const car of db.cars) {
+    const row = body.insertRow();
+    cell(row, car.make);
+    cell(row, car.model);
+
+    const colour = document.createElement("select");
+    for (const name of db.colours) colour.add(new Option(name, name));
+    colour.value = car.colour;
+    colour.ariaLabel = `Colour of ${car.make} ${car.model}`;
+    colour.onchange = () => { car.colour = colour.value; };
+    cell(row, colour);
+
+    const price = document.createElement("input");
+    price.type = "number";
+    price.min = "0";
+    price.step = "1";
+    price.required = true;
+    price.value = car.price;
+    price.ariaLabel = `Price of ${car.make} ${car.model}`;
+    price.oninput = () => { car.price = Number(price.value); };
+    cell(row, price);
+  }
+}
+
+function explain(err) {
+  if (err.status === 401) return "GitHub rejected the token (401). Check that it is correct and not expired.";
+  if (err.status === 403) return `Access refused (403): ${err.message}`;
+  if (err.status === 404) return "Not found (404). Check the repository, branch and token access.";
+  if (err.status === 409) return "The data changed since you loaded it (409). Use 'Discard and reload', then edit again.";
+  return err.message;
+}
+
+$("form").onsubmit = async (event) => {
+  event.preventDefault();
+  const token = $("token").value.trim();
+  if (!token) return setStatus("Enter your GitHub token to save.", true);
+  $("save").disabled = true;
+  setStatus("Saving…");
+  try {
+    const result = await github("PUT", token, {
+      message: "Update car data from edit page",
+      content: encode(JSON.stringify(db, null, 2) + "\n"),
+      sha,
+      branch: CONFIG.branch,
+    });
+    sha = result.content.sha;
+    setStatus("Saved. Open or refresh the View page to see it.");
+  } catch (err) {
+    setStatus(explain(err), true);
+  }
+  $("save").disabled = false;
+};
+$("reload").onclick = load;
+load();
+</script>
+</body>
+</html>
